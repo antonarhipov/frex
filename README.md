@@ -115,6 +115,7 @@ Files and folders get type icons, coloured by language, as in IntelliJ, and so d
 | Key | Action |
 | --- | --- |
 | `j`/`k`, arrows, mouse | move, click again to open |
+| wheel | scroll; the selection stays, or is taken along at the edge |
 | `→`/`←` (`l`/`h`) | expand a folder or move down / collapse a folder or move up. Hold `→` to open the whole tree, hold `←` to fold it back, like IntelliJ |
 | `/` | Go to File (below) |
 | `Enter` | open the file in the viewer and focus it |
@@ -154,7 +155,8 @@ Type any letters of the path, in order. `day` finds `Day.java`, `kdomday` finds 
 
 | Key | Action |
 | --- | --- |
-| `↑`/`↓`, `⌃P`/`⌃N`, wheel | move |
+| `↑`/`↓`, `⌃P`/`⌃N` | move |
+| wheel | scroll the list |
 | `Enter`, click | open in the viewer and show it in the tree |
 | `Tab` | only show it in the tree |
 | `⌃U`, `⌃W` | clear the query, delete a word |
