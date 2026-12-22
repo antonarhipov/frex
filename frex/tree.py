@@ -983,6 +983,24 @@ AIM_WINDOW = 2.0
 DROP_KEYS = {"down", "up", "page_down", "page_up", "top", "bottom", "expand", "collapse",
              "find", "changes", "ignored", "refresh", "help", "root_up", "root_here"}
 
+# The wheel turning down. Python before 3.10 doesn't name BUTTON5_PRESSED, and
+# an ncurses built with mouse version 1, like macOS's (/usr/bin/python3,
+# Homebrew's), has no button 5: it reports the wheel going down as
+# REPORT_MOUSE_POSITION, which is 0x8000000 only in that version.
+if hasattr(curses, "BUTTON5_PRESSED"):
+    WHEEL_DOWN = curses.BUTTON5_PRESSED
+elif curses.REPORT_MOUSE_POSITION == 0x8000000:
+    WHEEL_DOWN = curses.REPORT_MOUSE_POSITION
+else:
+    WHEEL_DOWN = 0x200000
+
+
+def wheel_scroll(top: int, sel: int, n: int, count: int, height: int) -> tuple:
+    """The wheel moves the view n rows, as in IntelliJ: (top, sel). The selection
+    stays put, unless the view would leave it behind; then it's taken along."""
+    top = max(0, min(top + n, count - height))
+    return top, max(top, min(sel, top + height - 1))
+
 
 class App:
     def __init__(self, scr: "curses.window", root: str, follow: "str | None"):
@@ -1753,11 +1771,12 @@ class App:
             _, x, y, _, bstate = curses.getmouse()
         except curses.error:
             return
+        if self.drop is not None and not self.drop["aimed"] and bstate & curses.REPORT_MOUSE_POSITION:
+            return  # the pointer moving, which a waiting drop asked for; not the wheel
         f = self.finder
-        if bstate & curses.BUTTON4_PRESSED:
-            f["sel"] = max(0, f["sel"] - 3)
-        elif bstate & getattr(curses, "BUTTON5_PRESSED", 0x200000):
-            f["sel"] = min(len(f["results"]) - 1, f["sel"] + 3)
+        if bstate & (curses.BUTTON4_PRESSED | WHEEL_DOWN):
+            n = -3 if bstate & curses.BUTTON4_PRESSED else 3
+            f["top"], f["sel"] = wheel_scroll(f["top"], f["sel"], n, len(f["results"]), self.finder_height())
         elif bstate & (curses.BUTTON1_PRESSED | curses.BUTTON1_CLICKED):
             i = f["top"] + y - 2
             if y >= 2 and 0 <= i < len(f["results"]):
@@ -1773,17 +1792,12 @@ class App:
             self.aim_drop(x, y)
             if bstate & curses.REPORT_MOUSE_POSITION:
                 return  # just the move; a click goes on as a click
-        if bstate & curses.BUTTON4_PRESSED:
+        if bstate & (curses.BUTTON4_PRESSED | WHEEL_DOWN):
+            n = -3 if bstate & curses.BUTTON4_PRESSED else 3
             if self.preview and x >= self.tree_width():
-                self.preview_scroll = max(0, self.preview_scroll - 3)
+                self.preview_scroll = max(0, self.preview_scroll + n)
             else:
-                self.sel = max(0, self.sel - 3)
-            return
-        if bstate & getattr(curses, "BUTTON5_PRESSED", 0x200000):
-            if self.preview and x >= self.tree_width():
-                self.preview_scroll += 3
-            else:
-                self.sel = min(len(self.rows) - 1, self.sel + 3)
+                self.top, self.sel = wheel_scroll(self.top, self.sel, n, len(self.rows), self.tree_height())
             return
         if not bstate & (curses.BUTTON1_PRESSED | curses.BUTTON1_CLICKED):
             return
@@ -1813,6 +1827,9 @@ class App:
 
     def tree_height(self) -> int:
         return max(1, self.scr.getmaxyx()[0] - 2)
+
+    def finder_height(self) -> int:
+        return max(1, self.scr.getmaxyx()[0] - 3)
 
     def draw(self):
         self.scr.erase()
@@ -1847,7 +1864,7 @@ class App:
             count = f"{len(res)}{'+' if len(res) == FIND_SHOWN else ''} of {len(f['files']):,}"
         self.put(0, max(12, width - len(count) - 1), count, dim)
         self.put(1, 0, " ❯ " + f["query"] + "▏", 0, width)
-        rows = max(1, h - 3)
+        rows = self.finder_height()
         if f["sel"] < f["top"]:
             f["top"] = f["sel"]
         elif f["sel"] >= f["top"] + rows:

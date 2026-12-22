@@ -419,6 +419,26 @@ class DropFromFinder(unittest.TestCase):
         self.assertEqual(t.parse_drop(""), [])
 
 
+class Wheel(unittest.TestCase):
+    """wheel_scroll(top, sel, n, count, height) -> (top, sel)"""
+
+    def test_the_view_moves_the_selection_stays(self):
+        self.assertEqual(t.wheel_scroll(0, 5, 3, 100, 20), (3, 5))
+        self.assertEqual(t.wheel_scroll(10, 15, -3, 100, 20), (7, 15))
+
+    def test_the_selection_is_taken_along_at_the_edge(self):
+        self.assertEqual(t.wheel_scroll(0, 1, 3, 100, 20), (3, 3))
+        self.assertEqual(t.wheel_scroll(10, 29, -3, 100, 20), (7, 26))
+
+    def test_the_view_stops_at_either_end(self):
+        self.assertEqual(t.wheel_scroll(79, 85, 3, 100, 20), (80, 85))
+        self.assertEqual(t.wheel_scroll(1, 5, -3, 100, 20), (0, 5))
+
+    def test_a_list_shorter_than_the_view_stays(self):
+        self.assertEqual(t.wheel_scroll(0, 2, 3, 5, 20), (0, 2))
+        self.assertEqual(t.wheel_scroll(0, 0, 3, 0, 20), (0, 0))
+
+
 class AfterSleep(unittest.TestCase):
     """Issue #6: after the Mac sleeps, accept() fails with ECONNABORTED."""
 
