@@ -525,6 +525,51 @@ class Reveal(unittest.TestCase):
             shutil.rmtree(d, ignore_errors=True)
 
 
+class ChangesOnly(unittest.TestCase):
+    """The changes view opens folders with changes, and they still close."""
+
+    def setUp(self):
+        self.dir = tempfile.mkdtemp(prefix="frex-test-")
+        os.makedirs(os.path.join(self.dir, "src", "app"))
+        open(os.path.join(self.dir, "src", "app", "main.py"), "w").close()
+        open(os.path.join(self.dir, "top.txt"), "w").close()
+        self.app = app = t.App.__new__(t.App)  # no curses: just the tree logic
+        app.tree, app.finder, app.rows, app.sel = t.Tree(self.dir), None, [], 0
+        st = app.tree.status
+        st.files = {"src/app/main.py": (t.MODIFIED, " M")}
+        st.dirty = {"", "src", "src/app"}
+        app.tree.changes_only = True
+        app.rebuild()
+
+    def tearDown(self):
+        shutil.rmtree(self.dir, ignore_errors=True)
+
+    def rels(self) -> list:
+        return [r.rel for r in self.app.rows]
+
+    def test_folders_with_changes_open_and_close(self):
+        self.assertEqual(self.rels(), ["src", "src/app", "src/app/main.py"])
+        self.app.toggle(self.app.rows[1], False)
+        self.assertEqual(self.rels(), ["src", "src/app"])
+        self.app.toggle(self.app.rows[0])
+        self.assertEqual(self.rels(), ["src"])
+        self.app.toggle(self.app.rows[0])
+        self.assertEqual(self.rels(), ["src", "src/app"])  # src/app stays closed
+
+    def test_closing_here_leaves_the_full_tree_alone(self):
+        self.app.tree.expanded.add("src")
+        self.app.toggle(self.app.rows[0], False)
+        self.assertEqual(self.rels(), ["src"])
+        self.app.tree.changes_only = False
+        self.app.rebuild()
+        self.assertEqual(self.rels(), ["src", "src/app", "top.txt"])
+
+    def test_reveal_opens_a_closed_folder(self):
+        self.app.toggle(self.app.rows[0], False)
+        self.app.reveal_path(os.path.join(self.dir, "src", "app", "main.py"))
+        self.assertEqual(self.app.current().rel, "src/app/main.py")
+
+
 class Index(unittest.TestCase):
     def setUp(self):
         self.dir = tempfile.mkdtemp(prefix="frex-test-")

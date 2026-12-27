@@ -378,6 +378,7 @@ class Tree:
     def set_root(self, root: str):
         self.root = os.path.realpath(root)
         self.expanded = {""}
+        self.collapsed = set()  # folders closed by hand in "changes only" mode
         self.cache = {}
 
     def rel(self, path: str) -> str:
@@ -439,15 +440,32 @@ class Tree:
         return out
 
     def is_open(self, rel: str) -> bool:
-        if rel in self.expanded:
-            return True
-        # In "changes only" mode, directories holding changes open by themselves.
-        return self.changes_only and rel in self.status.dirty
+        if not self.changes_only:
+            return rel in self.expanded
+        # In "changes only" mode, directories holding changes open by themselves,
+        # until you close one.
+        return rel not in self.collapsed and (rel in self.expanded or rel in self.status.dirty)
+
+    def set_open(self, rel: str, state: bool):
+        if self.changes_only:
+            # Closing here doesn't close the folder in the full tree, and opening
+            # a folder that opens by itself doesn't open it there either.
+            if state:
+                self.collapsed.discard(rel)
+                if rel not in self.status.dirty:
+                    self.expanded.add(rel)
+            else:
+                self.collapsed.add(rel)
+        elif state:
+            self.expanded.add(rel)
+        else:
+            self.expanded.discard(rel)
 
     def reveal(self, rel: str):
         parts = rel.split("/") if rel else []
         for i in range(1, len(parts) + 1):
             self.expanded.add("/".join(parts[:i]))
+            self.collapsed.discard("/".join(parts[:i]))
 
 
 # ---------------------------------------------------------------- go to file
@@ -1190,10 +1208,7 @@ class App:
         open_ = self.tree.is_open(row.rel)
         if state is None:
             state = not open_
-        if state:
-            self.tree.expanded.add(row.rel)
-        else:
-            self.tree.expanded.discard(row.rel)
+        self.tree.set_open(row.rel, state)
         self.rebuild(keep=row.rel)
 
     def send_to_viewer(self, row: "Row", op: str = "open", mode: str = "view", focus: bool = True, line: "int | None" = None) -> None:
@@ -1304,6 +1319,7 @@ class App:
         """Run the new version of this file, keeping the tree as it is."""
         row = self.current()
         state = {"root": self.tree.root, "expanded": sorted(self.tree.expanded),
+                 "collapsed": sorted(self.tree.collapsed),
                  "sel": row.rel if row else None, "following": self.following,
                  "changes_only": self.tree.changes_only, "show_ignored": self.tree.show_ignored,
                  "branch_mode": self.tree.branch_mode, "changes_before_branch": self.changes_before_branch,
@@ -1319,6 +1335,7 @@ class App:
 
     def restore(self, state: dict):
         self.tree.expanded = set(state.get("expanded", [""])) | {""}
+        self.tree.collapsed = set(state.get("collapsed", []))
         self.following = state.get("following", self.following)
         self.tree.changes_only = state.get("changes_only", False)
         self.tree.branch_mode = state.get("branch_mode", False)
